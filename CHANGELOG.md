@@ -5,6 +5,7 @@ Bug:
 
 Miscellaneous:
 - Refactor linter checks into specific classes. (#347)
+- Migrate from Dependabot to Renovate. (#331)
 
 ## 7.0.0
 
