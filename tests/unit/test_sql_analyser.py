@@ -192,7 +192,16 @@ class SqliteAnalyserTestCase(SqlAnalyserTestCase):
 
     def test_rename_table(self):
         sql = 'ALTER TABLE "app_rename_table_a" RENAME TO "app_rename_table_b";'
-        self.assertBackwardIncompatibleSql(sql)
+        self.assertBackwardIncompatibleSql(sql, code="RENAME_TABLE")
+        sql = 'alter table "app_rename_table_a" rename to "app_rename_table_b";'
+        self.assertBackwardIncompatibleSql(sql, code="RENAME_TABLE")
+
+    def test_drop_table_with_unrelated_create_table(self):
+        sql = [
+            'CREATE TABLE "other_table" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT);',
+            'DROP TABLE "dropped_table";',
+        ]
+        self.assertBackwardIncompatibleSql(sql, code="DROP_TABLE")
 
     def test_alter_column(self):
         sql = [
