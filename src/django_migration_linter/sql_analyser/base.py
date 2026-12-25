@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import ClassVar
 
+from sqlglot import exp
+
 from .parser import Statement, parse_statements
 
 logger = logging.getLogger("django_migration_linter")
@@ -49,9 +51,14 @@ class RenameTableCheck(StatementCheck):
     message = "RENAMING tables"
 
     def check(self, statement: Statement) -> bool:
-        return bool(
-            re.search("RENAME TABLE", statement.sql)
-            or re.search("ALTER TABLE .* RENAME TO", statement.sql)
+        if statement.alter_actions(exp.AlterRename):
+            return True
+        tree = statement.tree
+        return (
+            isinstance(tree, exp.Command)
+            and tree.this.upper() == "RENAME"
+            and tree.expression is not None
+            and tree.expression.name.lstrip().upper().startswith("TABLE ")
         )
 
 
@@ -85,7 +92,10 @@ class DropColumnCheck(StatementCheck):
     message = "DROPPING columns"
 
     def check(self, statement: Statement) -> bool:
-        return bool(re.search("DROP COLUMN", statement.sql))
+        return any(
+            action.args.get("kind") == "COLUMN"
+            for action in statement.alter_actions(exp.Drop)
+        )
 
 
 class DropTableCheck(StatementCheck):
@@ -93,7 +103,10 @@ class DropTableCheck(StatementCheck):
     message = "DROPPING table"
 
     def check(self, statement: Statement) -> bool:
-        return statement.sql.startswith("DROP TABLE")
+        return (
+            isinstance(statement.tree, exp.Drop)
+            and statement.tree.args.get("kind") == "TABLE"
+        )
 
 
 class RenameColumnCheck(StatementCheck):
@@ -101,9 +114,12 @@ class RenameColumnCheck(StatementCheck):
     message = "RENAMING columns"
 
     def check(self, statement: Statement) -> bool:
-        return bool(
-            re.search("ALTER TABLE .* CHANGE", statement.sql)
-            or re.search("ALTER TABLE .* RENAME COLUMN", statement.sql)
+        if statement.alter_actions(exp.RenameColumn):
+            return True
+        return any(
+            (rename_from := action.args.get("rename_from")) is not None
+            and rename_from.name != action.this.name
+            for action in statement.alter_actions(exp.ModifyColumn)
         )
 
 

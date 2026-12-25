@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import TypeVar
 
 import sqlglot
 import sqlparse
@@ -10,11 +11,19 @@ from sqlglot.errors import SqlglotError
 
 logging.getLogger("sqlglot").setLevel(logging.ERROR)
 
+E = TypeVar("E", bound=exp.Expr)
+
 
 @dataclass(frozen=True)
 class Statement:
     sql: str
     tree: exp.Expr | None
+
+    def alter_actions(self, *types: type[E]) -> list[E]:
+        if not isinstance(self.tree, exp.Alter):
+            return []
+        actions = self.tree.args.get("actions") or []
+        return [action for action in actions if isinstance(action, types)]
 
 
 def split_sql(sql: str) -> list[str]:

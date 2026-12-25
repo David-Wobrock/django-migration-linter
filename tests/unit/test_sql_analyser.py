@@ -128,6 +128,24 @@ class MySqlAnalyserTestCase(SqlAnalyserTestCase):
         ]
         self.assertValidSql(sql)
 
+    def test_rename_table(self):
+        self.assertBackwardIncompatibleSql(
+            "RENAME TABLE `app_a` TO `app_b`;", code="RENAME_TABLE"
+        )
+        self.assertBackwardIncompatibleSql(
+            "rename table `app_a` to `app_b`;", code="RENAME_TABLE"
+        )
+
+    def test_rename_column(self):
+        self.assertBackwardIncompatibleSql(
+            "ALTER TABLE `app_a` CHANGE `old_col` `new_col` integer NULL;",
+            code="RENAME_COLUMN",
+        )
+        self.assertBackwardIncompatibleSql(
+            "alter table `app_a` rename column `old_col` to `new_col`;",
+            code="RENAME_COLUMN",
+        )
+
 
 class SqliteAnalyserTestCase(SqlAnalyserTestCase):
     database_vendor = "sqlite"
@@ -424,6 +442,21 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
     def test_multiline_statement(self):
         sql = 'ALTER TABLE "app_a"\n    DROP COLUMN "col";'
         self.assertBackwardIncompatibleSql(sql, code="DROP_COLUMN")
+
+    def test_lowercase_drop_and_rename(self):
+        self.assertBackwardIncompatibleSql(
+            'drop table if exists "public"."app_a" cascade;', code="DROP_TABLE"
+        )
+        self.assertBackwardIncompatibleSql(
+            'alter table "app_a" drop column "col" cascade;', code="DROP_COLUMN"
+        )
+        self.assertBackwardIncompatibleSql(
+            'alter table "app_a"\n    rename to "app_b";', code="RENAME_TABLE"
+        )
+        self.assertBackwardIncompatibleSql(
+            'alter table "app_a" rename column "old_col" to "new_col";',
+            code="RENAME_COLUMN",
+        )
 
     def test_sql_comments_ignored(self):
         sql = '-- DROP TABLE "app_a";\nSELECT 1;'
