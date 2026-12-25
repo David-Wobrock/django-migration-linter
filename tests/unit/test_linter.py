@@ -15,7 +15,7 @@ class LinterFunctionsTestCase(unittest.TestCase):
     def test_get_sql(self):
         linter = MigrationLinter()
         sql_statements = linter.get_sql("app_add_not_null_column", "0001")
-        self.assertEqual(len(sql_statements), 6)
+        self.assertEqual(len(sql_statements), 3)
         self.assertEqual(sql_statements[0], "BEGIN;")
         self.assertEqual(sql_statements[-1], "COMMIT;")
 

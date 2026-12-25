@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import ClassVar
 
+from .parser import split_sql
+
 logger = logging.getLogger("django_migration_linter")
 
 
@@ -159,14 +161,16 @@ class BaseAnalyser:
         self.migration_checks = list(checks_by_code.values())
 
     def analyse(self, sql_statements: list[str]) -> None:
-        for statement in sql_statements:
+        statements = [stmt for raw in sql_statements for stmt in split_sql(raw)]
+
+        for statement in statements:
             for statement_check in self.statement_checks:
                 result = statement_check.check(statement)
                 self._record_result(statement_check, result, statement)
 
         for transaction_check in self.transaction_checks:
-            result = transaction_check.check(sql_statements)
-            self._record_result(transaction_check, result, sql_statements)
+            result = transaction_check.check(statements)
+            self._record_result(transaction_check, result, statements)
 
     @property
     def statement_checks(self) -> Iterable[StatementCheck]:
