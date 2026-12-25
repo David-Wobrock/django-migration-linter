@@ -1,6 +1,20 @@
 from __future__ import annotations
 
+import logging
+from dataclasses import dataclass
+
+import sqlglot
 import sqlparse
+from sqlglot import exp
+from sqlglot.errors import SqlglotError
+
+logging.getLogger("sqlglot").setLevel(logging.ERROR)
+
+
+@dataclass(frozen=True)
+class Statement:
+    sql: str
+    tree: exp.Expr | None
 
 
 def split_sql(sql: str) -> list[str]:
@@ -10,4 +24,25 @@ def split_sql(sql: str) -> list[str]:
         cleaned = raw_statement.strip()
         if cleaned and cleaned.strip(";"):
             statements.append(cleaned)
+    return statements
+
+
+def parse_statements(
+    sql_statements: list[str], dialect: str | None = None
+) -> list[Statement]:
+    statements = []
+    for raw in sql_statements:
+        for sql in split_sql(raw):
+            tree: exp.Expr | None
+            try:
+                tree = sqlglot.parse_one(sql, read=dialect)
+            except SqlglotError:
+                # sqlglot fails on PostgreSQL `COMMENT ON <obj> <name> ON <table>`.
+                if dialect == "postgres" and sql.upper().startswith("COMMENT ON "):
+                    tree = exp.Command(
+                        this="COMMENT", expression=exp.Literal.string(sql)
+                    )
+                else:
+                    tree = None
+            statements.append(Statement(sql=sql, tree=tree))
     return statements

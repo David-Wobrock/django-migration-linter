@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import ClassVar
 
-from .parser import split_sql
+from .parser import Statement, parse_statements
 
 logger = logging.getLogger("django_migration_linter")
 
@@ -26,23 +26,32 @@ class Check(ABC):
 
 class StatementCheck(Check):
     @abstractmethod
-    def check(self, sql: str) -> bool:
+    def check(self, statement: Statement) -> bool:
         pass
 
 
 class TransactionCheck(Check):
     @abstractmethod
-    def check(self, sql_statements: list[str]) -> bool:
+    def check(self, statements: list[Statement]) -> bool:
         pass
+
+
+class SqlParseErrorCheck(StatementCheck):
+    code = "SQL_PARSE_ERROR"
+    message = "SQL could not be parsed"
+
+    def check(self, statement: Statement) -> bool:
+        return statement.tree is None
 
 
 class RenameTableCheck(StatementCheck):
     code = "RENAME_TABLE"
     message = "RENAMING tables"
 
-    def check(self, sql: str) -> bool:
+    def check(self, statement: Statement) -> bool:
         return bool(
-            re.search("RENAME TABLE", sql) or re.search("ALTER TABLE .* RENAME TO", sql)
+            re.search("RENAME TABLE", statement.sql)
+            or re.search("ALTER TABLE .* RENAME TO", statement.sql)
         )
 
 
@@ -50,12 +59,13 @@ class NotNullCheck(TransactionCheck):
     code = "NOT_NULL"
     message = "NOT NULL constraint on columns"
 
-    def check(self, sql_statements: list[str]) -> bool:
+    def check(self, statements: list[Statement]) -> bool:
         # TODO: improve to detect that the same column is concerned
         not_null_column = False
         has_default_value = False
 
-        for sql in sql_statements:
+        for statement in statements:
+            sql = statement.sql
             if re.search("(?<!DROP )(?<!IS )NOT NULL", sql) and not (
                 sql.startswith(("CREATE TABLE", "CREATE INDEX", "CREATE UNIQUE INDEX"))
             ):
@@ -74,26 +84,26 @@ class DropColumnCheck(StatementCheck):
     code = "DROP_COLUMN"
     message = "DROPPING columns"
 
-    def check(self, sql: str) -> bool:
-        return bool(re.search("DROP COLUMN", sql))
+    def check(self, statement: Statement) -> bool:
+        return bool(re.search("DROP COLUMN", statement.sql))
 
 
 class DropTableCheck(StatementCheck):
     code = "DROP_TABLE"
     message = "DROPPING table"
 
-    def check(self, sql: str) -> bool:
-        return sql.startswith("DROP TABLE")
+    def check(self, statement: Statement) -> bool:
+        return statement.sql.startswith("DROP TABLE")
 
 
 class RenameColumnCheck(StatementCheck):
     code = "RENAME_COLUMN"
     message = "RENAMING columns"
 
-    def check(self, sql: str) -> bool:
+    def check(self, statement: Statement) -> bool:
         return bool(
-            re.search("ALTER TABLE .* CHANGE", sql)
-            or re.search("ALTER TABLE .* RENAME COLUMN", sql)
+            re.search("ALTER TABLE .* CHANGE", statement.sql)
+            or re.search("ALTER TABLE .* RENAME COLUMN", statement.sql)
         )
 
 
@@ -104,20 +114,20 @@ class AlterColumnCheck(StatementCheck):
         "You may ignore this migration.)"
     )
 
-    def check(self, sql: str) -> bool:
-        return bool(re.search("ALTER TABLE .* ALTER COLUMN .* TYPE", sql))
+    def check(self, statement: Statement) -> bool:
+        return bool(re.search("ALTER TABLE .* ALTER COLUMN .* TYPE", statement.sql))
 
 
 class AddUniqueCheck(TransactionCheck):
     code = "ADD_UNIQUE"
     message = "ADDING unique constraint"
 
-    def check(self, sql_statements: list[str]) -> bool:
+    def check(self, statements: list[Statement]) -> bool:
         regex_result = None
-        for sql in sql_statements:
+        for statement in statements:
             regex_result = re.search(
-                "ALTER TABLE (.*) ADD CONSTRAINT .* UNIQUE", sql
-            ) or re.search('CREATE UNIQUE INDEX .* ON (".*?")', sql)
+                "ALTER TABLE (.*) ADD CONSTRAINT .* UNIQUE", statement.sql
+            ) or re.search('CREATE UNIQUE INDEX .* ON (".*?")', statement.sql)
             if regex_result:
                 break
         if not regex_result:
@@ -125,7 +135,7 @@ class AddUniqueCheck(TransactionCheck):
 
         concerned_table = regex_result.group(1)
         table_is_added_in_transaction = any(
-            sql.startswith(f"CREATE TABLE {concerned_table}") for sql in sql_statements
+            s.sql.startswith(f"CREATE TABLE {concerned_table}") for s in statements
         )
         return not table_is_added_in_transaction
 
@@ -139,7 +149,10 @@ class Issue:
 
 
 class BaseAnalyser:
+    dialect: ClassVar[str | None] = None
+
     base_migration_checks: ClassVar[list[Check]] = [
+        SqlParseErrorCheck(),
         RenameTableCheck(),
         NotNullCheck(),
         DropColumnCheck(),
@@ -161,16 +174,17 @@ class BaseAnalyser:
         self.migration_checks = list(checks_by_code.values())
 
     def analyse(self, sql_statements: list[str]) -> None:
-        statements = [stmt for raw in sql_statements for stmt in split_sql(raw)]
+        statements = parse_statements(sql_statements, dialect=self.dialect)
 
         for statement in statements:
             for statement_check in self.statement_checks:
                 result = statement_check.check(statement)
-                self._record_result(statement_check, result, statement)
+                self._record_result(statement_check, result, statement.sql)
 
+        raw_statements = [s.sql for s in statements]
         for transaction_check in self.transaction_checks:
             result = transaction_check.check(statements)
-            self._record_result(transaction_check, result, statements)
+            self._record_result(transaction_check, result, raw_statements)
 
     @property
     def statement_checks(self) -> Iterable[StatementCheck]:

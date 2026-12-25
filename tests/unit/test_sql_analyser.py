@@ -83,12 +83,6 @@ class MySqlAnalyserTestCase(SqlAnalyserTestCase):
         ]
         self.assertValidSql(sql)
 
-    def test_add_trigger(self):
-        sql = [
-            'CREATE OR REPLACE FUNCTION "public"._pgtrigger_should_ignore( trigger_name NAME ) RETURNS BOOLEAN AS $$ DECLARE _pgtrigger_ignore TEXT[]; _result BOOLEAN; BEGIN BEGIN SELECT INTO _pgtrigger_ignore CURRENT_SETTING(\'pgtrigger.ignore\'); EXCEPTION WHEN OTHERS THEN END; IF _pgtrigger_ignore IS NOT NULL THEN SELECT trigger_name = ANY(_pgtrigger_ignore) INTO _result; RETURN _result; ELSE RETURN FALSE; END IF; END; $$ LANGUAGE plpgsql; CREATE OR REPLACE FUNCTION pgtrigger_update_field_5d480() RETURNS TRIGGER AS $$ BEGIN IF ("public"._pgtrigger_should_ignore(TG_NAME) IS TRUE) THEN IF (TG_OP = \'DELETE\') THEN RETURN OLD; ELSE RETURN NEW; END IF; END IF; NEW.field := 1; RETURN NEW; END; $$ LANGUAGE plpgsql; DROP TRIGGER IF EXISTS pgtrigger_update_field_5d480 ON "app_add_trigger_a"; CREATE TRIGGER pgtrigger_update_field_5d480 BEFORE UPDATE ON "app_add_trigger_a" FOR EACH ROW WHEN (OLD."field" IS NOT DISTINCT FROM NEW."field") EXECUTE PROCEDURE pgtrigger_update_field_5d480(); COMMENT ON TRIGGER pgtrigger_update_field_5d480 ON "app_add_trigger_a" IS \'8d42224131cefae42a0fa95e72ee29e16e2058ad\'; ; COMMIT;'
-        ]
-        self.assertValidSql(sql)
-
     def test_unique_together(self):
         sql = "ALTER TABLE `app_unique_together_a` ADD CONSTRAINT `app_unique_together_a_int_field_char_field_979ac7d8_uniq` UNIQUE (`int_field`, `char_field`);"
         self.assertBackwardIncompatibleSql(sql)
@@ -299,7 +293,13 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
             'UPDATE "app_drop_default_a" SET "col" = \'empty\' WHERE "col" IS NULL;',
             'ALTER TABLE "app_drop_default_a" ALTER COLUMN "col" SET NOT NULL;',
             'ALTER TABLE "app_drop_default_a" ALTER COLUMN "col" DROP DEFAULT;',
-            'ALTER TABLE "app_drop_default_a" ALTER COLUMN "col" SET DEFAULT `\'empty\';',
+            'ALTER TABLE "app_drop_default_a" ALTER COLUMN "col" SET DEFAULT \'empty\';',
+        ]
+        self.assertValidSql(sql)
+
+    def test_add_trigger(self):
+        sql = [
+            'CREATE OR REPLACE FUNCTION "public"._pgtrigger_should_ignore( trigger_name NAME ) RETURNS BOOLEAN AS $$ DECLARE _pgtrigger_ignore TEXT[]; _result BOOLEAN; BEGIN BEGIN SELECT INTO _pgtrigger_ignore CURRENT_SETTING(\'pgtrigger.ignore\'); EXCEPTION WHEN OTHERS THEN END; IF _pgtrigger_ignore IS NOT NULL THEN SELECT trigger_name = ANY(_pgtrigger_ignore) INTO _result; RETURN _result; ELSE RETURN FALSE; END IF; END; $$ LANGUAGE plpgsql; CREATE OR REPLACE FUNCTION pgtrigger_update_field_5d480() RETURNS TRIGGER AS $$ BEGIN IF ("public"._pgtrigger_should_ignore(TG_NAME) IS TRUE) THEN IF (TG_OP = \'DELETE\') THEN RETURN OLD; ELSE RETURN NEW; END IF; END IF; NEW.field := 1; RETURN NEW; END; $$ LANGUAGE plpgsql; DROP TRIGGER IF EXISTS pgtrigger_update_field_5d480 ON "app_add_trigger_a"; CREATE TRIGGER pgtrigger_update_field_5d480 BEFORE UPDATE ON "app_add_trigger_a" FOR EACH ROW WHEN (OLD."field" IS NOT DISTINCT FROM NEW."field") EXECUTE PROCEDURE pgtrigger_update_field_5d480(); COMMENT ON TRIGGER pgtrigger_update_field_5d480 ON "app_add_trigger_a" IS \'8d42224131cefae42a0fa95e72ee29e16e2058ad\'; ; COMMIT;'
         ]
         self.assertValidSql(sql)
 
@@ -317,7 +317,7 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
         self.assertValidSql(sql)
         sql = [
             'CREATE TABLE "films" ("title" text);',
-            'ALTER TABLE "films" ADD CONSTRAINT "title_not_empty" CHECK (char_length("title") > 0)'
+            'ALTER TABLE "films" ADD CONSTRAINT "title_not_empty" CHECK (char_length("title") > 0);',
             'CREATE INDEX ON "films" ((lower("title")));',
         ]
         self.assertValidSql(sql)
@@ -348,11 +348,11 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
         self.assertBackwardIncompatibleSql(sql, "ADD_UNIQUE")
 
     def test_drop_index_non_concurrently(self):
-        sql = "DROP INDEX ON films"
+        sql = "DROP INDEX films_idx;"
         self.assertWarningSql(sql)
 
     def test_drop_index_concurrently(self):
-        sql = "DROP INDEX CONCURRENTLY ON films;"
+        sql = "DROP INDEX CONCURRENTLY films_idx;"
         self.assertValidSql(sql)
 
     def test_reindex(self):
@@ -428,6 +428,19 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
     def test_sql_comments_ignored(self):
         sql = '-- DROP TABLE "app_a";\nSELECT 1;'
         self.assertValidSql(sql)
+
+    def test_unparseable_sql(self):
+        sql = "SELECT FROM WHERE ("
+        self.assertBackwardIncompatibleSql(sql, code="SQL_PARSE_ERROR")
+
+        errors, ignored, _ = analyse_sql_statements(
+            get_sql_analyser_class(self.database_vendor),
+            sql_statements=[sql],
+            exclude_migration_tests=["SQL_PARSE_ERROR"],
+        )
+        self.assertEqual(len(errors), 0)
+        self.assertEqual(len(ignored), 1)
+        self.assertEqual(ignored[0].code, "SQL_PARSE_ERROR")
 
 
 class SqlUtilsTestCase(unittest.TestCase):

@@ -11,14 +11,15 @@ from .base import (
     RenameTableCheck,
     TransactionCheck,
 )
+from .parser import Statement
 
 
 class SqliteRenameTableCheck(RenameTableCheck):
-    def check(self, sql: str) -> bool:
+    def check(self, statement: Statement) -> bool:
         return bool(
-            re.search("ALTER TABLE .* RENAME TO", sql)
-            and "__old" not in sql
-            and "new__" not in sql
+            re.search("ALTER TABLE .* RENAME TO", statement.sql)
+            and "__old" not in statement.sql
+            and "new__" not in statement.sql
         )
 
 
@@ -26,25 +27,27 @@ class SqliteDropTableCheck(TransactionCheck):
     code = DropTableCheck.code
     message = DropTableCheck.message
 
-    def check(self, sql_statements: list[str]) -> bool:
+    def check(self, statements: list[Statement]) -> bool:
         # TODO: improve to detect that the table names overlap
-        return any(sql.startswith("DROP TABLE") for sql in sql_statements) and not any(
-            sql.startswith("CREATE TABLE") for sql in sql_statements
+        return any(s.sql.startswith("DROP TABLE") for s in statements) and not any(
+            s.sql.startswith("CREATE TABLE") for s in statements
         )
 
 
 class SqliteNotNullCheck(NotNullCheck):
-    def check(self, sql_statements: list[str]) -> bool:
+    def check(self, statements: list[Statement]) -> bool:
         return any(
-            re.search("NOT NULL(?! PRIMARY)(?! DEFAULT)", sql) for sql in sql_statements
+            re.search("NOT NULL(?! PRIMARY)(?! DEFAULT)", s.sql) for s in statements
         ) and any(
-            re.search("ALTER TABLE .* RENAME TO", sql)
-            and ("__old" in sql or "new__" in sql)
-            for sql in sql_statements
+            re.search("ALTER TABLE .* RENAME TO", s.sql)
+            and ("__old" in s.sql or "new__" in s.sql)
+            for s in statements
         )
 
 
 class SqliteAnalyser(BaseAnalyser):
+    dialect = "sqlite"
+
     specific_migration_checks: ClassVar[list[Check]] = [
         SqliteRenameTableCheck(),
         SqliteDropTableCheck(),
