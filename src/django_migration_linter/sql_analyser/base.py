@@ -67,24 +67,47 @@ class NotNullCheck(TransactionCheck):
     message = "NOT NULL constraint on columns"
 
     def check(self, statements: list[Statement]) -> bool:
-        # TODO: improve to detect that the same column is concerned
-        not_null_column = False
-        has_default_value = False
+        not_null: set[tuple[str | None, str]] = set()
+        defaulted: set[tuple[str | None, str]] = set()
 
         for statement in statements:
-            sql = statement.sql
-            if re.search("(?<!DROP )(?<!IS )NOT NULL", sql) and not (
-                sql.startswith(("CREATE TABLE", "CREATE INDEX", "CREATE UNIQUE INDEX"))
+            for action in statement.alter_actions(
+                exp.ColumnDef, exp.ModifyColumn, exp.AlterColumn
             ):
-                not_null_column = True
-            if re.search("DEFAULT (?!NULL).*NOT NULL", sql):
-                has_default_value = True
-            if "SET DEFAULT" in sql and "SET DEFAULT NULL" not in sql:
-                has_default_value = True
-            if "DROP DEFAULT" in sql:
-                has_default_value = False
+                key = (statement.table, action.this.name)
+                if isinstance(action, (exp.ColumnDef, exp.ModifyColumn)):
+                    col_def = (
+                        action if isinstance(action, exp.ColumnDef) else action.this
+                    )
+                    not_null_constraint = col_def.find(exp.NotNullColumnConstraint)
+                    if (
+                        not_null_constraint is not None
+                        and not not_null_constraint.args.get("allow_null")
+                    ):
+                        not_null.add(key)
+                    default_constraint = col_def.find(exp.DefaultColumnConstraint)
+                    if default_constraint is not None and not isinstance(
+                        default_constraint.this.unnest(), exp.Null
+                    ):
+                        defaulted.add(key)
+                elif isinstance(action, exp.AlterColumn):
+                    if action.args.get("allow_null") is False:
+                        not_null.add(key)
+                    elif action.args.get("drop") and action.args.get("allow_null"):
+                        not_null.discard(key)
+                    default = action.args.get("default")
+                    if default is not None:
+                        if isinstance(default.unnest(), exp.Null):
+                            defaulted.discard(key)
+                        else:
+                            defaulted.add(key)
+                    elif (
+                        action.args.get("drop")
+                        and action.args.get("allow_null") is None
+                    ):
+                        defaulted.discard(key)
 
-        return not_null_column and not has_default_value
+        return bool(not_null - defaulted)
 
 
 class DropColumnCheck(StatementCheck):

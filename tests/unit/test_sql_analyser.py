@@ -268,6 +268,28 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
         ]
         self.assertBackwardIncompatibleSql(sql)
 
+    def test_not_null_scoped_by_table_and_column(self):
+        sql = [
+            'ALTER TABLE "table_a" ALTER COLUMN "col" SET NOT NULL;',
+            'ALTER TABLE "table_b" ALTER COLUMN "col" SET DEFAULT 1;',
+        ]
+        self.assertBackwardIncompatibleSql(sql, code="NOT_NULL")
+
+        sql = [
+            'ALTER TABLE "table_a" ADD COLUMN "col_a" integer NOT NULL;',
+            'ALTER TABLE "table_a" ALTER COLUMN "col_b" SET DEFAULT 1;',
+        ]
+        self.assertBackwardIncompatibleSql(sql, code="NOT_NULL")
+
+        sql = 'alter table "table_a" add column "col" integer default null not null;'
+        self.assertBackwardIncompatibleSql(sql, code="NOT_NULL")
+
+        sql = [
+            'alter table "table_a" alter column "col" set not null;',
+            'alter table "table_a" alter column "col" set default null;',
+        ]
+        self.assertBackwardIncompatibleSql(sql, code="NOT_NULL")
+
     def test_drop_not_null(self):
         sql = 'ALTER TABLE "app_alter_column_drop_not_null_a" ALTER COLUMN "not_null_field" DROP NOT NULL;'
         self.assertValidSql(sql)
