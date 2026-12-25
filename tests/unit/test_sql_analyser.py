@@ -54,6 +54,8 @@ class MySqlAnalyserTestCase(SqlAnalyserTestCase):
     def test_alter_column(self):
         sql = "ALTER TABLE `app_alter_column_a` MODIFY `field` varchar(10) NULL;"
         self.assertValidSql(sql)
+        sql = "alter table `app_alter_column_a` modify `field` bigint;"
+        self.assertBackwardIncompatibleSql(sql, code="ALTER_COLUMN")
 
     def test_drop_not_null(self):
         sql = "ALTER TABLE `app_alter_column_drop_not_null_a` MODIFY `not_null_field` integer NULL;"
@@ -235,7 +237,9 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
 
     def test_alter_column(self):
         sql = 'ALTER TABLE "app_alter_column_a" ALTER COLUMN "field" TYPE varchar(10) USING "field"::varchar(10);'
-        self.assertBackwardIncompatibleSql(sql)
+        self.assertBackwardIncompatibleSql(sql, code="ALTER_COLUMN")
+        sql = 'alter table "app_alter_column_a" alter column "field" set data type bigint;'
+        self.assertBackwardIncompatibleSql(sql, code="ALTER_COLUMN")
 
     def test_add_not_null_without_dropping_default(self):
         sql = 'ALTER TABLE "app_add_not_null_column_followed_by_default_a" ADD COLUMN "not_null_field_db_default" integer DEFAULT (PI()) NOT NULL;'

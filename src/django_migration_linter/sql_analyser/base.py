@@ -131,7 +131,10 @@ class AlterColumnCheck(StatementCheck):
     )
 
     def check(self, statement: Statement) -> bool:
-        return bool(re.search("ALTER TABLE .* ALTER COLUMN .* TYPE", statement.sql))
+        return any(
+            action.args.get("dtype") is not None
+            for action in statement.alter_actions(exp.AlterColumn)
+        )
 
 
 class AddUniqueCheck(TransactionCheck):
