@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from typing import ClassVar
 
+from sqlglot import exp
+
 from .base import (
     BaseAnalyser,
     Check,
@@ -14,13 +16,21 @@ from .base import (
 from .parser import Statement
 
 
+def _get_rebuild_rename(statement: Statement) -> tuple[str, str] | None:
+    if statement.table is None:
+        return None
+    for action in statement.alter_actions(exp.AlterRename):
+        target = action.this.name
+        if statement.table.startswith("new__") or target.endswith("__old"):
+            return (statement.table, target)
+    return None
+
+
 class SqliteRenameTableCheck(RenameTableCheck):
     def check(self, statement: Statement) -> bool:
-        return bool(
-            re.search("ALTER TABLE .* RENAME TO", statement.sql)
-            and "__old" not in statement.sql
-            and "new__" not in statement.sql
-        )
+        if not super().check(statement):
+            return False
+        return _get_rebuild_rename(statement) is None
 
 
 class SqliteDropTableCheck(TransactionCheck):
@@ -28,21 +38,59 @@ class SqliteDropTableCheck(TransactionCheck):
     message = DropTableCheck.message
 
     def check(self, statements: list[Statement]) -> bool:
-        # TODO: improve to detect that the table names overlap
-        return any(s.sql.startswith("DROP TABLE") for s in statements) and not any(
-            s.sql.startswith("CREATE TABLE") for s in statements
-        )
+        created_tables = {
+            statement.table
+            for statement in statements
+            if isinstance(statement.tree, exp.Create)
+            and statement.tree.args.get("kind") == "TABLE"
+            and statement.table is not None
+        }
+        rebuilt_dropped_tables: set[str] = set()
+        for statement in statements:
+            rename = _get_rebuild_rename(statement)
+            if rename is None:
+                continue
+            src, dst = rename
+            if src in created_tables:
+                rebuilt_dropped_tables.add(dst)
+
+        for statement in statements:
+            if (
+                isinstance(statement.tree, exp.Drop)
+                and statement.tree.args.get("kind") == "TABLE"
+                and statement.table not in rebuilt_dropped_tables
+            ):
+                return True
+        return False
 
 
 class SqliteNotNullCheck(NotNullCheck):
     def check(self, statements: list[Statement]) -> bool:
-        return any(
-            re.search("NOT NULL(?! PRIMARY)(?! DEFAULT)", s.sql) for s in statements
-        ) and any(
-            re.search("ALTER TABLE .* RENAME TO", s.sql)
-            and ("__old" in s.sql or "new__" in s.sql)
-            for s in statements
-        )
+        if super().check(statements):
+            return True
+
+        rebuilt_create_tables: set[str] = set()
+        for statement in statements:
+            rename = _get_rebuild_rename(statement)
+            if rename is not None:
+                rebuilt_create_tables.add(rename[0])
+
+        for statement in statements:
+            if (
+                isinstance(statement.tree, exp.Create)
+                and statement.tree.args.get("kind") == "TABLE"
+                and statement.table in rebuilt_create_tables
+            ):
+                for col in statement.tree.find_all(exp.ColumnDef):
+                    if col.find(exp.PrimaryKeyColumnConstraint) is not None:
+                        continue
+                    not_null = col.find(exp.NotNullColumnConstraint)
+                    if not_null is None or not_null.args.get("allow_null"):
+                        continue
+                    default = col.find(exp.DefaultColumnConstraint)
+                    if default is None or isinstance(default.this.unnest(), exp.Null):
+                        return True
+        return False
 
 
 class SqliteAnalyser(BaseAnalyser):
