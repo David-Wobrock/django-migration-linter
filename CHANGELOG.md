@@ -1,5 +1,8 @@
 ## 7.1.0
 
+Feature:
+- Parse SQL statements with `sqlparse`. (#351)
+
 Bug:
 - Options and parameters that alter the linter output are now taken into account in the cache filename that is computed. As a side effect, all caches will be invalidated with this version bump. (#277)
 

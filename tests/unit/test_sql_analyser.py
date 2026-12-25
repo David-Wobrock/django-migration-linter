@@ -13,7 +13,7 @@ class SqlAnalyserTestCase(unittest.TestCase):
 
     def analyse_sql(self, sql):
         if isinstance(sql, str):
-            sql = sql.splitlines()
+            sql = [sql]
         return analyse_sql_statements(
             get_sql_analyser_class(self.database_vendor),
             sql_statements=sql,
@@ -411,6 +411,22 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
             'ALTER TABLE "users" ADD COLUMN "email" varchar(254) NULL;',
             'CREATE INDEX CONCURRENTLY "user_email" ON "users" ("email");',
         ]
+        self.assertValidSql(sql)
+
+    def test_multi_statement_sql(self):
+        sql = 'SELECT 1; DROP TABLE "app_a";'
+        self.assertBackwardIncompatibleSql(sql, code="DROP_TABLE")
+
+    def test_semicolon_in_string_literal(self):
+        sql = "SELECT 'DROP TABLE foo; bar';"
+        self.assertValidSql(sql)
+
+    def test_multiline_statement(self):
+        sql = 'ALTER TABLE "app_a"\n    DROP COLUMN "col";'
+        self.assertBackwardIncompatibleSql(sql, code="DROP_COLUMN")
+
+    def test_sql_comments_ignored(self):
+        sql = '-- DROP TABLE "app_a";\nSELECT 1;'
         self.assertValidSql(sql)
 
 

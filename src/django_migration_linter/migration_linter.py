@@ -27,6 +27,7 @@ from .exceptions import MigrationLinterException
 from .operations import IgnoreMigration
 from .sql_analyser import analyse_sql_statements, get_sql_analyser_class
 from .sql_analyser.base import Issue
+from .sql_analyser.parser import split_sql
 from .utils import clean_bytes_to_str, get_migration_abspath, split_migration_path
 
 logger = logging.getLogger("django_migration_linter")
@@ -376,7 +377,7 @@ class MigrationLinter:
                 database=self.database,
                 stdout=dev_null,
             )
-        return sql_statement.splitlines()
+        return split_sql(sql_statement)
 
     @staticmethod
     def is_migration_file(filename: str) -> bool:
