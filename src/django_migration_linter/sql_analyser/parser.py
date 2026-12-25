@@ -19,6 +19,13 @@ class Statement:
     sql: str
     tree: exp.Expr | None
 
+    @property
+    def table(self) -> str | None:
+        if self.tree is None:
+            return None
+        table = self.tree.find(exp.Table)
+        return table.name if table else None
+
     def alter_actions(self, *types: type[E]) -> list[E]:
         if not isinstance(self.tree, exp.Alter):
             return []
