@@ -165,21 +165,29 @@ class AddUniqueCheck(TransactionCheck):
     message = "ADDING unique constraint"
 
     def check(self, statements: list[Statement]) -> bool:
-        regex_result = None
+        created_tables = {
+            statement.table
+            for statement in statements
+            if isinstance(statement.tree, exp.Create)
+            and statement.tree.args.get("kind") == "TABLE"
+            and statement.table is not None
+        }
         for statement in statements:
-            regex_result = re.search(
-                "ALTER TABLE (.*) ADD CONSTRAINT .* UNIQUE", statement.sql
-            ) or re.search('CREATE UNIQUE INDEX .* ON (".*?")', statement.sql)
-            if regex_result:
-                break
-        if not regex_result:
-            return False
-
-        concerned_table = regex_result.group(1)
-        table_is_added_in_transaction = any(
-            s.sql.startswith(f"CREATE TABLE {concerned_table}") for s in statements
-        )
-        return not table_is_added_in_transaction
+            tree = statement.tree
+            is_unique_index = (
+                isinstance(tree, exp.Create)
+                and tree.args.get("kind") == "INDEX"
+                and bool(tree.args.get("unique"))
+            )
+            has_unique_constraint = any(
+                action.find(exp.UniqueColumnConstraint) is not None
+                for action in statement.alter_actions(exp.AddConstraint, exp.ColumnDef)
+            )
+            if (is_unique_index or has_unique_constraint) and (
+                statement.table not in created_tables
+            ):
+                return True
+        return False
 
 
 @dataclass

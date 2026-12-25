@@ -102,6 +102,13 @@ class MySqlAnalyserTestCase(SqlAnalyserTestCase):
         ]
         self.assertValidSql(sql)
 
+        sql = [
+            'CREATE TABLE "table_a" ("col1" integer);',
+            'CREATE UNIQUE INDEX "idx_a" ON "table_a" ("col1");',
+            'create unique index "idx_b" on table_b ("col1");',
+        ]
+        self.assertBackwardIncompatibleSql(sql, "ADD_UNIQUE")
+
     def test_add_many_to_many_field(self):
         sql = [
             "CREATE TABLE `app_add_manytomany_field_b_many_to_many`(`id` integer AUTO_INCREMENT NOT NULL PRIMARY KEY, `b_id` integer NOT NULL, `a_id` integer NOT NULL);",
@@ -222,6 +229,13 @@ class SqliteAnalyserTestCase(SqlAnalyserTestCase):
         ]
         self.assertValidSql(sql)
 
+        sql = [
+            'CREATE TABLE "table_a" ("col1" integer);',
+            'CREATE UNIQUE INDEX "idx_a" ON "table_a" ("col1");',
+            'create unique index "idx_b" on table_b ("col1");',
+        ]
+        self.assertBackwardIncompatibleSql(sql, "ADD_UNIQUE")
+
     def test_add_many_to_many_field(self):
         sql = [
             'CREATE TABLE "app_add_manytomany_field_b_many_to_many"("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "b_id" integer NOT NULL REFERENCES "app_add_manytomany_field_b"("id") DEFERRABLE INITIALLY DEFERRED, "a_id" integer NOT NULL REFERENCES "app_add_manytomany_field_a"("id") DEFERRABLE INITIALLY DEFERRED);',
@@ -311,6 +325,13 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
         ]
         self.assertValidSql(sql)
 
+        sql = [
+            'CREATE TABLE "table_a" ("col1" integer);',
+            'CREATE UNIQUE INDEX "idx_a" ON "table_a" ("col1");',
+            'create unique index "idx_b" on table_b ("col1");',
+        ]
+        self.assertBackwardIncompatibleSql(sql, "ADD_UNIQUE")
+
     def test_add_many_to_many_field(self):
         sql = [
             'CREATE TABLE "app_add_manytomany_field_b_many_to_many"("id" serial NOT NULL PRIMARY KEY, "b_id" integer NOT NULL, "a_id" integer NOT NULL);',
@@ -381,7 +402,9 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
         sql = "CREATE INDEX CONCURRENTLY ON films (lower(title));"
         self.assertValidSql(sql)
         sql = "CREATE UNIQUE INDEX CONCURRENTLY title_idx ON films (title);"
-        self.assertValidSql(sql)
+        _, _, warnings = self.analyse_sql(sql)
+        self.assertEqual(0, len(warnings))
+        self.assertBackwardIncompatibleSql(sql, "ADD_UNIQUE")
 
     def test_create_index_concurrently_where(self):
         sql = 'CREATE INDEX CONCURRENTLY "index_name" ON "table_name" ("a_column") WHERE ("some_column" IS NOT NULL);'
