@@ -328,7 +328,7 @@ class RunSQLMigrationTestCase(unittest.TestCase):
 
     def test_sql_linting_error_array(self):
         runsql = migrations.RunSQL(
-            ["ALTER TABLE t DROP COLUMN c;", "ALTER TABLE t RENAME COLUMN c;"]
+            ["ALTER TABLE t DROP COLUMN c;", "ALTER TABLE t RENAME COLUMN c TO d;"]
         )
 
         error, ignored, warning = self.linter.lint_runsql(runsql)
