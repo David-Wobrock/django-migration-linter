@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import re
 from typing import ClassVar
+
+from sqlglot import exp
 
 from .base import BaseAnalyser, Check, CheckType, StatementCheck, TransactionCheck
 from .parser import Statement
@@ -10,24 +11,20 @@ from .parser import Statement
 def has_create_index(
     statements: list[Statement], ignore_concurrently: bool = True
 ) -> bool:
-    regex_result = None
-    for i, statement in enumerate(statements):
-        sql = statement.sql
-        regex_result = re.search(r"CREATE (UNIQUE )?INDEX.*ON (.*) \(", sql)
-        if ignore_concurrently and re.search("INDEX CONCURRENTLY", sql):
-            regex_result = None
-        if regex_result:
-            break
-    if not regex_result:
-        return False
-
-    preceding_statements = statements[:i]
-    concerned_table = regex_result.group(2)
-    table_is_added_in_transaction = any(
-        s.sql.startswith(f"CREATE TABLE {concerned_table}")
-        for s in preceding_statements
-    )
-    return not table_is_added_in_transaction
+    created_tables: set[str] = set()
+    for statement in statements:
+        tree = statement.tree
+        if not isinstance(tree, exp.Create):
+            continue
+        kind = tree.args.get("kind")
+        if kind == "TABLE" and statement.table is not None:
+            created_tables.add(statement.table)
+        elif kind == "INDEX":
+            if ignore_concurrently and tree.args.get("concurrently"):
+                continue
+            if statement.table not in created_tables:
+                return True
+    return False
 
 
 class PostgresqlCreateIndexCheck(TransactionCheck):
@@ -61,13 +58,15 @@ class PostgresqlCreateIndexExclusiveCheck(TransactionCheck):
         This check is a stricter version of `CREATE_INDEX` -- if a team wishes
         to build indices nonconcurrently, it's imperative to be mindful of locks.
         """
-        if not (statements and statements[0].sql.startswith("BEGIN")):
+        if not (statements and isinstance(statements[0].tree, exp.Transaction)):
             return False
 
-        for statement in statements:
-            # Nearly every `ALTER TABLE` acquires an exclusive lock.
-            if statement.sql.startswith("ALTER TABLE"):
-                return has_create_index(statements, ignore_concurrently=False)
+        # Nearly every `ALTER TABLE` acquires an exclusive lock.
+        if any(
+            isinstance(s.tree, exp.Alter) and s.tree.args.get("kind") == "TABLE"
+            for s in statements
+        ):
+            return has_create_index(statements, ignore_concurrently=False)
         return False
 
 
@@ -77,9 +76,11 @@ class PostgresqlDropIndexCheck(StatementCheck):
     type = CheckType.WARNING
 
     def check(self, statement: Statement) -> bool:
-        return bool(
-            re.search("DROP INDEX", statement.sql)
-            and not re.search("INDEX CONCURRENTLY", statement.sql)
+        tree = statement.tree
+        return (
+            isinstance(tree, exp.Drop)
+            and tree.args.get("kind") == "INDEX"
+            and not tree.args.get("concurrently")
         )
 
 
@@ -89,7 +90,11 @@ class PostgresqlReindexCheck(StatementCheck):
     type = CheckType.WARNING
 
     def check(self, statement: Statement) -> bool:
-        return statement.sql.startswith("REINDEX")
+        tree = statement.tree
+        if not (isinstance(tree, exp.Command) and tree.this.upper() == "REINDEX"):
+            return False
+        expression = tree.expression.name.upper() if tree.expression else ""
+        return "CONCURRENTLY" not in expression.split()
 
 
 class PostgresqlAnalyser(BaseAnalyser):

@@ -416,17 +416,25 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
 
     def test_drop_index_non_concurrently(self):
         sql = "DROP INDEX films_idx;"
-        self.assertWarningSql(sql)
+        self.assertWarningSql(sql, code="DROP_INDEX")
+        sql = "drop index if exists films_idx;"
+        self.assertWarningSql(sql, code="DROP_INDEX")
 
     def test_drop_index_concurrently(self):
         sql = "DROP INDEX CONCURRENTLY films_idx;"
         self.assertValidSql(sql)
+        sql = "drop index concurrently if exists films_idx;"
+        self.assertValidSql(sql)
 
     def test_reindex(self):
         sql = "REINDEX INDEX my_index;"
-        self.assertWarningSql(sql)
-        sql = "REINDEX TABLE my_table;"
-        self.assertWarningSql(sql)
+        self.assertWarningSql(sql, code="REINDEX")
+        sql = "reindex table my_table;"
+        self.assertWarningSql(sql, code="REINDEX")
+        sql = "REINDEX INDEX CONCURRENTLY my_index;"
+        self.assertValidSql(sql)
+        sql = "reindex table concurrently my_table;"
+        self.assertValidSql(sql)
 
     def test_create_index_exclusive(self):
         sql = [
