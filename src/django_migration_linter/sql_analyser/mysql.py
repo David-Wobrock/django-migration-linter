@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from typing import ClassVar
 
 from sqlglot import exp
@@ -24,14 +23,3 @@ class MySqlAnalyser(BaseAnalyser):
     specific_migration_checks: ClassVar[list[Check]] = [
         MySqlAlterColumnCheck(),
     ]
-
-    @staticmethod
-    def detect_column(sql: list[str] | str) -> str | None:
-        if isinstance(sql, str):
-            regex_result = re.search("COLUMN [`\"'](.*?)[`\"']", sql, re.IGNORECASE)
-            if regex_result:
-                return regex_result.group(1)
-            regex_result = re.search("MODIFY [`\"'](.*?)[`\"']", sql, re.IGNORECASE)
-            if regex_result:
-                return regex_result.group(1)
-        return None

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -229,12 +228,11 @@ class BaseAnalyser:
         for statement in statements:
             for statement_check in self.statement_checks:
                 result = statement_check.check(statement)
-                self._record_result(statement_check, result, statement.sql)
+                self._record_result(statement_check, result, statement)
 
-        raw_statements = [s.sql for s in statements]
         for transaction_check in self.transaction_checks:
             result = transaction_check.check(statements)
-            self._record_result(transaction_check, result, raw_statements)
+            self._record_result(transaction_check, result, statements)
 
     @property
     def statement_checks(self) -> Iterable[StatementCheck]:
@@ -244,7 +242,10 @@ class BaseAnalyser:
     def transaction_checks(self) -> Iterable[TransactionCheck]:
         return (c for c in self.migration_checks if isinstance(c, TransactionCheck))
 
-    def _record_result(self, check: Check, matched: bool, sql: list[str] | str) -> None:
+    def _record_result(
+        self, check: Check, matched: bool, sql: Statement | list[Statement]
+    ) -> None:
+        raw_sql = sql.sql if isinstance(sql, Statement) else [s.sql for s in sql]
         if matched:
             if check.code in self.exclude_migration_tests:
                 action = "IGNORED"
@@ -255,36 +256,21 @@ class BaseAnalyser:
             else:
                 action = "ERROR"
                 list_to_add = self.errors
-            logger.debug("Testing %s -- %s", sql, action)
-            issue = self.build_issue(migration_check=check, sql_statement=sql)
+            logger.debug("Testing %s -- %s", raw_sql, action)
+            issue = self.build_issue(migration_check=check, statement=sql)
             list_to_add.append(issue)
         else:
-            logger.debug("Testing %s -- PASSED", sql)
+            logger.debug("Testing %s -- PASSED", raw_sql)
 
+    @staticmethod
     def build_issue(
-        self, migration_check: Check, sql_statement: list[str] | str
+        migration_check: Check, statement: Statement | list[Statement]
     ) -> Issue:
-        table = self.detect_table(sql_statement)
-        col = self.detect_column(sql_statement)
+        table = statement.table if isinstance(statement, Statement) else None
+        column = statement.column if isinstance(statement, Statement) else None
         return Issue(
             code=migration_check.code,
             message=migration_check.message,
             table=table,
-            column=col,
+            column=column,
         )
-
-    @staticmethod
-    def detect_table(sql: list[str] | str) -> str | None:
-        if isinstance(sql, str):
-            regex_result = re.search("TABLE [`\"'](.*?)[`\"']", sql, re.IGNORECASE)
-            if regex_result:
-                return regex_result.group(1)
-        return None
-
-    @staticmethod
-    def detect_column(sql: list[str] | str) -> str | None:
-        if isinstance(sql, str):
-            regex_result = re.search("COLUMN [`\"'](.*?)[`\"']", sql, re.IGNORECASE)
-            if regex_result:
-                return regex_result.group(1)
-        return None

@@ -23,8 +23,37 @@ class Statement:
     def table(self) -> str | None:
         if self.tree is None:
             return None
+        if isinstance(self.tree, exp.Drop) and self.tree.args.get("kind") != "TABLE":
+            return None
+        if (
+            isinstance(self.tree, exp.Command)
+            and self.tree.this.upper() == "RENAME"
+            and self.tree.expression is not None
+        ):
+            parts = self.tree.expression.name.split()
+            if len(parts) >= 2 and parts[0].upper() == "TABLE":
+                return parts[1].split(".")[-1].strip("`\"'")
+            return None
         table = self.tree.find(exp.Table)
         return table.name if table else None
+
+    @property
+    def column(self) -> str | None:
+        for action in self.alter_actions(
+            exp.Drop, exp.AlterColumn, exp.RenameColumn, exp.ColumnDef, exp.ModifyColumn
+        ):
+            if isinstance(action, exp.Drop):
+                if action.args.get("kind") == "COLUMN":
+                    col = action.find(exp.Column)
+                    return col.name if col else None
+                continue
+            if isinstance(action, exp.ModifyColumn):
+                rename_from = action.args.get("rename_from")
+                if rename_from is not None:
+                    return rename_from.name
+                return action.this.name if action.this else None
+            return action.this.name if action.this else None
+        return None
 
     def alter_actions(self, *types: type[E]) -> list[E]:
         if not isinstance(self.tree, exp.Alter):

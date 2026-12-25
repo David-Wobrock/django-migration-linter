@@ -155,6 +155,21 @@ class MySqlAnalyserTestCase(SqlAnalyserTestCase):
             code="RENAME_COLUMN",
         )
 
+    def test_issue_table_and_column_detection(self):
+        errors, _, _ = self.analyse_sql(
+            "ALTER TABLE `app_a` CHANGE `old_col` `new_col` integer NULL;"
+        )
+        self.assertEqual(errors[0].table, "app_a")
+        self.assertEqual(errors[0].column, "old_col")
+
+        errors, _, _ = self.analyse_sql("ALTER TABLE `app_a` MODIFY `col` bigint;")
+        self.assertEqual(errors[0].table, "app_a")
+        self.assertEqual(errors[0].column, "col")
+
+        errors, _, _ = self.analyse_sql("RENAME TABLE `app_a` TO `app_b`;")
+        self.assertEqual(errors[0].table, "app_a")
+        self.assertIsNone(errors[0].column)
+
 
 class SqliteAnalyserTestCase(SqlAnalyserTestCase):
     database_vendor = "sqlite"
@@ -540,6 +555,21 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
         self.assertEqual(len(errors), 0)
         self.assertEqual(len(ignored), 1)
         self.assertEqual(ignored[0].code, "SQL_PARSE_ERROR")
+
+    def test_issue_table_and_column_detection(self):
+        errors, _, _ = self.analyse_sql('ALTER TABLE "public"."app_a" DROP COLUMN col;')
+        self.assertEqual(errors[0].table, "app_a")
+        self.assertEqual(errors[0].column, "col")
+
+        errors, _, _ = self.analyse_sql(
+            'ALTER TABLE "app_a" ALTER COLUMN "col" TYPE bigint;'
+        )
+        self.assertEqual(errors[0].table, "app_a")
+        self.assertEqual(errors[0].column, "col")
+
+        _, _, warnings = self.analyse_sql("DROP INDEX films_idx;")
+        self.assertIsNone(warnings[0].table)
+        self.assertIsNone(warnings[0].column)
 
 
 class SqlUtilsTestCase(unittest.TestCase):
