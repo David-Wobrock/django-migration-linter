@@ -3,21 +3,17 @@ from __future__ import annotations
 import re
 from typing import ClassVar
 
-from .base import BaseAnalyser, Check, CheckMode, CheckType
+from .base import AlterColumnCheck, BaseAnalyser, Check
+
+
+class MySqlAlterColumnCheck(AlterColumnCheck):
+    def check(self, sql: str) -> bool:
+        return bool(re.search("ALTER TABLE .* MODIFY .* (?!NULL);?$", sql))
 
 
 class MySqlAnalyser(BaseAnalyser):
     specific_migration_checks: ClassVar[list[Check]] = [
-        Check(
-            code="ALTER_COLUMN",
-            fn=lambda sql, **kw: re.search("ALTER TABLE .* MODIFY .* (?!NULL);?$", sql),
-            message=(
-                "ALTERING columns (Could be backward compatible. "
-                "You may ignore this migration.)"
-            ),
-            mode=CheckMode.ONE_LINER,
-            type=CheckType.ERROR,
-        ),
+        MySqlAlterColumnCheck(),
     ]
 
     @staticmethod
