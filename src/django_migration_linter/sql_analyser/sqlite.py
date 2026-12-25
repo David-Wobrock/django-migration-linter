@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from typing import ClassVar
 
 from sqlglot import exp
@@ -101,14 +100,3 @@ class SqliteAnalyser(BaseAnalyser):
         SqliteDropTableCheck(),
         SqliteNotNullCheck(),
     ]
-
-    @staticmethod
-    def detect_table(sql: list[str] | str) -> str | None:
-        if isinstance(sql, str):
-            regex_result = re.search("TABLE [`\"'](.*?)[`\"']", sql, re.IGNORECASE)
-            if regex_result:
-                return regex_result.group(1)
-            regex_result = re.search("ON [`\"'](.*?)[`\"']", sql, re.IGNORECASE)
-            if regex_result:
-                return regex_result.group(1)
-        return None
