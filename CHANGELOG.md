@@ -1,4 +1,7 @@
-## 7.1.0
+## 8.0.0
+
+Feature:
+- Parse SQL statements with `sqlglot` and `sqlparse` instead of using regexes, and report unparseable SQL as `SQL_PARSE_ERROR`. (#348)
 
 Feature:
 - Parse SQL statements with `sqlparse`. (#351)
