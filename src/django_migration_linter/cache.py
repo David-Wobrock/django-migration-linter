@@ -35,7 +35,7 @@ class Cache(dict):
             with open(self.filename, "rb") as f:
                 tmp_dict = pickle.load(f)
                 self.update(tmp_dict)
-        except OSError:
+        except (OSError, pickle.UnpicklingError, EOFError):
             pass
 
     def save(self) -> None:
