@@ -4,11 +4,14 @@ import re
 from typing import ClassVar
 
 from .base import AlterColumnCheck, BaseAnalyser, Check
+from .parser import Statement
 
 
 class MySqlAlterColumnCheck(AlterColumnCheck):
-    def check(self, sql: str) -> bool:
-        return bool(re.search("ALTER TABLE .* MODIFY .* (?!NULL);?$", sql))
+    def check(self, statement: Statement) -> bool:
+        return bool(
+            re.search("ALTER TABLE .* MODIFY .* (?!NULL);?$", statement.raw_sql)
+        )
 
 
 class MySqlAnalyser(BaseAnalyser):
