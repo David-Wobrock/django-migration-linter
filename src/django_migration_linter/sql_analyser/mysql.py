@@ -15,6 +15,8 @@ class MySqlAlterColumnCheck(AlterColumnCheck):
 
 
 class MySqlAnalyser(BaseAnalyser):
+    dialect = "mysql"
+
     specific_migration_checks: ClassVar[list[Check]] = [
         MySqlAlterColumnCheck(),
     ]

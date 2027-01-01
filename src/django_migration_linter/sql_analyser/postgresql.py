@@ -93,6 +93,8 @@ class PostgresqlReindexCheck(StatementCheck):
 
 
 class PostgresqlAnalyser(BaseAnalyser):
+    dialect = "postgres"
+
     specific_migration_checks: ClassVar[list[Check]] = [
         PostgresqlCreateIndexCheck(),
         PostgresqlCreateIndexExclusiveCheck(),

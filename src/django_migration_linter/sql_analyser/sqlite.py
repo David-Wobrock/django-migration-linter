@@ -46,6 +46,8 @@ class SqliteNotNullCheck(NotNullCheck):
 
 
 class SqliteAnalyser(BaseAnalyser):
+    dialect = "sqlite"
+
     specific_migration_checks: ClassVar[list[Check]] = [
         SqliteRenameTableCheck(),
         SqliteDropTableCheck(),

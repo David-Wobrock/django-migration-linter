@@ -348,11 +348,11 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
         self.assertBackwardIncompatibleSql(sql, "ADD_UNIQUE")
 
     def test_drop_index_non_concurrently(self):
-        sql = "DROP INDEX ON films"
+        sql = "DROP INDEX films_idx"
         self.assertWarningSql(sql)
 
     def test_drop_index_concurrently(self):
-        sql = "DROP INDEX CONCURRENTLY ON films;"
+        sql = "DROP INDEX CONCURRENTLY films_idx;"
         self.assertValidSql(sql)
 
     def test_reindex(self):
@@ -428,6 +428,19 @@ class PostgresqlAnalyserTestCase(SqlAnalyserTestCase):
     def test_sql_comments_ignored(self):
         sql = '-- DROP TABLE "app_a";\nSELECT 1;'
         self.assertValidSql(sql)
+
+    def test_unparseable_sql(self):
+        sql = "SELECT FROM WHERE ("
+        self.assertBackwardIncompatibleSql(sql, code="SQL_PARSE_ERROR")
+
+        errors, ignored, _ = analyse_sql_statements(
+            get_sql_analyser_class(self.database_vendor),
+            sql_statements=[sql],
+            exclude_migration_tests=["SQL_PARSE_ERROR"],
+        )
+        self.assertEqual(len(errors), 0)
+        self.assertEqual(len(ignored), 1)
+        self.assertEqual(ignored[0].code, "SQL_PARSE_ERROR")
 
 
 class SqlUtilsTestCase(unittest.TestCase):

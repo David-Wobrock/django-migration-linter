@@ -141,6 +141,8 @@ class Issue:
 
 
 class BaseAnalyser:
+    dialect: ClassVar[str]
+
     base_migration_checks: ClassVar[list[Check]] = [
         RenameTableCheck(),
         NotNullCheck(),
@@ -163,7 +165,7 @@ class BaseAnalyser:
         self.migration_checks = list(checks_by_code.values())
 
     def analyse(self, sql_statements: list[str]) -> None:
-        statements = parse_sql_statements(sql_statements)
+        statements = parse_sql_statements(sql_statements, dialect=self.dialect)
 
         for statement in statements:
             for statement_check in self.statement_checks:
