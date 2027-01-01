@@ -2,6 +2,7 @@
 
 Feature:
 - Parse SQL statements with `sqlparse`. (#351)
+- Parse SQL statements with `sqlglot`. (#352)
 
 Bug:
 - Options and parameters that alter the linter output are now taken into account in the cache filename that is computed. As a side effect, all caches will be invalidated with this version bump. (#277)
